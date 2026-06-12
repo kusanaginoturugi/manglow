@@ -2,6 +2,10 @@
 
 set -eu
 
+# Pin to the C locale so man emits English headings regardless of the host
+# locale. Tests that need a specific locale pass -L explicitly.
+export LC_ALL=C
+
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 manglow="${project_dir}/manglow"
 

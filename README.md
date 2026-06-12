@@ -1,6 +1,6 @@
 # manglow
 
-`man` ページを Markdown に変換し、`glow` で表示する小さなラッパー。
+A small wrapper that renders a `man` page as Markdown and displays it with `glow`.
 
 ```sh
 manglow printf
@@ -8,7 +8,7 @@ manglow 5 passwd
 manglow -L ja psql
 ```
 
-対話端末では `glow` を閉じた後に `fzf` メニューが開く。
+In an interactive terminal, an `fzf` menu opens after you close `glow`.
 
 ```text
 shadow(5)
@@ -18,22 +18,24 @@ crypt(3)
 q Quit
 ```
 
-関連ページを選ぶと次の man ページを表示する。`/ Search manuals` は
-`apropos` の全ページから検索する。
+Selecting a related page shows the next man page. `/ Search manuals` searches
+every page via `apropos`. Press `Ctrl-J` to label each row with a number and
+jump straight to it.
 
-## 仕組み
+## How it works
 
-1. `man-db` と `groff` で man ページを HTML 化
-2. `pandoc` で GitHub Flavored Markdown に変換
-3. `glow` でターミナル表示
-4. `fzf` で関連ページ、履歴、`apropos` 検索を操作
+1. Render the man page to HTML with `man-db` and `groff`
+2. Convert it to GitHub Flavored Markdown with `pandoc`
+3. Display it in the terminal with `glow`
+4. Browse related pages, history, and `apropos` search with `fzf`
 
-変換に失敗した場合は通常の `man` にフォールバックする。
+If conversion fails, it falls back to plain `man`.
 
-`--engine man` を指定すると HTML を経由せず、`pandoc --from=man` で
-roff から直接変換する。比較・実験用。`tbl` テーブルなどは崩れやすい。
+With `--engine man`, manglow skips HTML and converts roff directly with
+`pandoc --from=man`. This is meant for comparison and experiments; `tbl`
+tables and the like tend to break.
 
-## オプション
+## Options
 
 ```text
 --engine ENGINE
@@ -48,13 +50,13 @@ roff から直接変換する。比較・実験用。`tbl` テーブルなどは
 -V, --version
 ```
 
-`manglow` のオプションは `man` のオプションより前に指定する。
+manglow options must come before man options.
 
 ```sh
 manglow --style dark --width 100 -L ja psql
 ```
 
-環境変数でも既定値を変更できる。
+Defaults can also be set with environment variables.
 
 ```sh
 export MANGLOW_ENGINE=man
@@ -64,7 +66,7 @@ export MANGLOW_PAGER=false
 export MANGLOW_BROWSE=true
 ```
 
-## 依存
+## Dependencies
 
 - `man-db`
 - `pandoc-cli`
