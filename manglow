@@ -4,6 +4,7 @@ set -eu
 
 version=0.2.0
 style=${MANGLOW_STYLE:-auto}
+engine=${MANGLOW_ENGINE:-html}
 width=${MANGLOW_WIDTH:-0}
 pager=${MANGLOW_PAGER:-auto}
 browse=${MANGLOW_BROWSE:-auto}
@@ -18,6 +19,7 @@ Usage: manglow [MANGLOW OPTIONS] [MAN OPTIONS] [SECTION] PAGE...
 Render a man page as Markdown with glow.
 
 Manglow options:
+  --engine ENGINE  conversion route: html or man (default: html)
   --style STYLE    glow style name or JSON file (default: auto)
   --width COLUMNS  wrap at the given width (default: terminal width)
   --no-pager       disable glow's pager
@@ -51,6 +53,14 @@ fallback() {
 }
 
 convert_page() {
+  if [ "$engine" = man ]; then
+    convert_page_man "$@"
+  else
+    convert_page_html "$@"
+  fi
+}
+
+convert_page_html() {
   output=$1
   shift
 
@@ -69,9 +79,47 @@ convert_page() {
 
   sed -E \
     -e 's/[[:space:]]*<span id="[^"]*"><\/span>[[:space:]]*$//' \
-    -e 's/\[([^]]+)\]\(#[^)]*\)/\1/g' \
     -e 's/\[\*([^*]+)\*\(([^)]+)\)\]\(man:[^)]+\([^)]+\)\)/**\1**(\2)/g' \
-    "$tmpdir/page.raw.md" >"$output"
+    "$tmpdir/page.raw.md" >"$tmpdir/page.sed.md"
+
+  awk '
+    /^# / { print; toc = 1; next }
+    toc {
+      if ($0 ~ /^\[[^]]*\]\(#[^)]*\)[ \t]*$/) next
+      if ($0 ~ /^[ \t]*$/) { print; next }
+      if ($0 ~ /^-{3,}[ \t]*$/) { toc = 0; next }
+      toc = 0
+    }
+    { print }
+  ' "$tmpdir/page.sed.md" |
+    sed -E 's/\[([^]]+)\]\(#[^)]*\)/\1/g' >"$output"
+}
+
+convert_page_man() {
+  output=$1
+  shift
+
+  src=$(man -w "$@" 2>"$tmpdir/man.err") || return 1
+  src=$(printf '%s\n' "$src" | sed -n '1p')
+  [ -n "$src" ] || return 1
+
+  reader=cat
+  case $src in
+    *.gz) reader=zcat ;;
+    *.bz2) reader=bzcat ;;
+    *.xz) reader=xzcat ;;
+    *.zst) reader=zstdcat ;;
+  esac
+
+  command -v "$reader" >/dev/null 2>&1 || return 1
+
+  "$reader" "$src" 2>>"$tmpdir/man.err" |
+    pandoc \
+      --from=man \
+      --to=gfm \
+      --wrap=none \
+      --strip-comments \
+      >"$output" 2>"$tmpdir/pandoc.err"
 }
 
 extract_related() {
@@ -83,11 +131,11 @@ extract_related() {
 show_page() {
   page=$1
 
-  if [ "$pager" = true ]; then
-    glow --pager --style "$style" --width "$width" "$page"
-  else
-    glow --style "$style" --width "$width" "$page"
-  fi
+  set --
+  [ "$pager" = true ] && set -- "$@" --pager
+  set -- "$@" --style "$style"
+  [ "$width" != 0 ] && set -- "$@" --width "$width"
+  glow "$@" "$page"
 }
 
 open_page() {
@@ -120,11 +168,21 @@ search_pages() {
     apropos .
   fi |
     fzf --prompt='apropos> ' --height=60% --reverse \
-      --bind='esc:abort'
+      --jump-labels='123456789abcdefghijklmnopqrstuvwxyz' \
+      --bind='esc:abort,ctrl-j:jump-accept'
 }
 
 while [ "$#" -gt 0 ]; do
   case $1 in
+    --engine)
+      [ "$#" -ge 2 ] || die "--engine requires an argument"
+      engine=$2
+      shift 2
+      ;;
+    --engine=*)
+      engine=${1#*=}
+      shift
+      ;;
     --style)
       [ "$#" -ge 2 ] || die "--style requires an argument"
       style=$2
@@ -185,6 +243,11 @@ done
   usage >&2
   exit 2
 }
+
+case $engine in
+  html|man) ;;
+  *) die "unknown engine: $engine (use html or man)" ;;
+esac
 
 command -v man >/dev/null 2>&1 || die "man is required"
 command -v pandoc >/dev/null 2>&1 || die "pandoc is required"
@@ -273,7 +336,8 @@ while :; do
   choice=$(
     fzf --delimiter="$(printf '\t')" --with-nth=2 \
       --prompt='manglow> ' --height=60% --reverse \
-      --bind='q:abort,esc:abort' <"$menu"
+      --jump-labels='123456789abcdefghijklmnopqrstuvwxyz' \
+      --bind='q:abort,esc:abort,ctrl-j:jump-accept' <"$menu"
   ) || break
 
   action=${choice%%"$(printf '\t')"*}

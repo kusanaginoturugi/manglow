@@ -30,9 +30,13 @@ q Quit
 
 変換に失敗した場合は通常の `man` にフォールバックする。
 
+`--engine man` を指定すると HTML を経由せず、`pandoc --from=man` で
+roff から直接変換する。比較・実験用。`tbl` テーブルなどは崩れやすい。
+
 ## オプション
 
 ```text
+--engine ENGINE
 --style STYLE
 --width COLUMNS
 --no-pager
@@ -53,6 +57,7 @@ manglow --style dark --width 100 -L ja psql
 環境変数でも既定値を変更できる。
 
 ```sh
+export MANGLOW_ENGINE=man
 export MANGLOW_STYLE=dark
 export MANGLOW_WIDTH=100
 export MANGLOW_PAGER=false
