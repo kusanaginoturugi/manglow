@@ -9,11 +9,7 @@ pkgbase = manglow
 	depends = glow
 	depends = man-db
 	depends = pandoc-cli
-	source = manglow
-	source = LICENSE
-	source = README.md
-	sha256sums = 9ea8a259ac1ee62a75780e600ee3e09d82868ca8b31b4f0175f6e286739cd4fc
-	sha256sums = e7914ad157f1647dbba83aa97e1aabdd4bf0de817af4c75f747be785319bac25
-	sha256sums = c9edd9242bb853a3dd19c6734acff16aa14424ae13bfdbff8b8aff80684a7f2f
+	source = manglow-0.2.0.tar.gz::https://github.com/kusanaginoturugi/manglow/archive/refs/tags/v0.2.0.tar.gz
+	sha256sums = 84d5d241d9fd12a9b50f5421422c23763eaed9665420a05589208ee5fa99b7f0
 
 pkgname = manglow
