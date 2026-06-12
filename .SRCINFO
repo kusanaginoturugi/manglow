@@ -1,0 +1,19 @@
+pkgbase = manglow
+	pkgdesc = Render man pages as Markdown with glow
+	pkgver = 0.2.0
+	pkgrel = 1
+	url = https://github.com/kusanaginoturugi/manglow
+	arch = any
+	license = MIT
+	depends = fzf
+	depends = glow
+	depends = man-db
+	depends = pandoc-cli
+	source = manglow
+	source = LICENSE
+	source = README.md
+	sha256sums = 9ea8a259ac1ee62a75780e600ee3e09d82868ca8b31b4f0175f6e286739cd4fc
+	sha256sums = e7914ad157f1647dbba83aa97e1aabdd4bf0de817af4c75f747be785319bac25
+	sha256sums = c9edd9242bb853a3dd19c6734acff16aa14424ae13bfdbff8b8aff80684a7f2f
+
+pkgname = manglow

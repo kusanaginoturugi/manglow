@@ -1,0 +1,319 @@
+#!/bin/sh
+
+set -eu
+
+version=0.2.0
+style=${MANGLOW_STYLE:-auto}
+width=${MANGLOW_WIDTH:-0}
+pager=${MANGLOW_PAGER:-auto}
+browse=${MANGLOW_BROWSE:-auto}
+markdown=false
+related=false
+locale=
+
+usage() {
+  cat <<'EOF'
+Usage: manglow [MANGLOW OPTIONS] [MAN OPTIONS] [SECTION] PAGE...
+
+Render a man page as Markdown with glow.
+
+Manglow options:
+  --style STYLE    glow style name or JSON file (default: auto)
+  --width COLUMNS  wrap at the given width (default: terminal width)
+  --no-pager       disable glow's pager
+  --browse         browse related pages after viewing
+  --no-browse      disable related-page browsing
+  --related        print related man page references
+  --markdown       print converted Markdown without starting glow
+  -h, --help       show this help
+  -V, --version    show the version
+
+Manglow options must come before man options.
+
+Examples:
+  manglow printf
+  manglow 5 passwd
+  manglow -L ja psql
+  manglow --browse 5 passwd
+  manglow --style dark --width 100 5 passwd
+EOF
+}
+
+die() {
+  printf 'manglow: %s\n' "$*" >&2
+  exit 1
+}
+
+fallback() {
+  rm -rf "$tmpdir"
+  trap - EXIT HUP INT TERM
+  exec man "$@"
+}
+
+convert_page() {
+  output=$1
+  shift
+
+  if ! man -Thtml -P cat "$@" >"$tmpdir/page.html" 2>"$tmpdir/man.err"; then
+    return 1
+  fi
+
+  if ! pandoc \
+    --from=html \
+    --to=gfm \
+    --wrap=none \
+    --strip-comments \
+    "$tmpdir/page.html" >"$tmpdir/page.raw.md" 2>"$tmpdir/pandoc.err"; then
+    return 1
+  fi
+
+  sed -E \
+    -e 's/[[:space:]]*<span id="[^"]*"><\/span>[[:space:]]*$//' \
+    -e 's/\[([^]]+)\]\(#[^)]*\)/\1/g' \
+    -e 's/\[\*([^*]+)\*\(([^)]+)\)\]\(man:[^)]+\([^)]+\)\)/**\1**(\2)/g' \
+    "$tmpdir/page.raw.md" >"$output"
+}
+
+extract_related() {
+  grep -oE '\*\*[^*]+\*\*\([[:alnum:]][^)]*\)' "$1" 2>/dev/null |
+    sed -E 's/^\*\*([^*]+)\*\*\(([^)]+)\)$/\1\t\2/' |
+    sort -u
+}
+
+show_page() {
+  page=$1
+
+  if [ "$pager" = true ]; then
+    glow --pager --style "$style" --width "$width" "$page"
+  else
+    glow --style "$style" --width "$width" "$page"
+  fi
+}
+
+open_page() {
+  section=$1
+  name=$2
+  output=$3
+
+  if [ -n "$locale" ]; then
+    convert_page "$output" -L "$locale" "$section" "$name"
+  else
+    convert_page "$output" "$section" "$name"
+  fi
+}
+
+page_exists() {
+  section=$1
+  name=$2
+
+  if [ -n "$locale" ]; then
+    man -L "$locale" -w "$section" "$name" >/dev/null 2>&1
+  else
+    man -w "$section" "$name" >/dev/null 2>&1
+  fi
+}
+
+search_pages() {
+  if [ -n "$locale" ]; then
+    apropos -L "$locale" .
+  else
+    apropos .
+  fi |
+    fzf --prompt='apropos> ' --height=60% --reverse \
+      --bind='esc:abort'
+}
+
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --style)
+      [ "$#" -ge 2 ] || die "--style requires an argument"
+      style=$2
+      shift 2
+      ;;
+    --style=*)
+      style=${1#*=}
+      shift
+      ;;
+    --width)
+      [ "$#" -ge 2 ] || die "--width requires an argument"
+      width=$2
+      shift 2
+      ;;
+    --width=*)
+      width=${1#*=}
+      shift
+      ;;
+    --no-pager)
+      pager=false
+      shift
+      ;;
+    --browse)
+      browse=true
+      shift
+      ;;
+    --no-browse)
+      browse=false
+      shift
+      ;;
+    --related)
+      related=true
+      shift
+      ;;
+    --markdown)
+      markdown=true
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -V|--version)
+      printf 'manglow %s\n' "$version"
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+[ "$#" -gt 0 ] || {
+  usage >&2
+  exit 2
+}
+
+command -v man >/dev/null 2>&1 || die "man is required"
+command -v pandoc >/dev/null 2>&1 || die "pandoc is required"
+
+expect_locale=false
+for arg do
+  if "$expect_locale"; then
+    locale=$arg
+    expect_locale=false
+    continue
+  fi
+
+  case $arg in
+    -L|--locale) expect_locale=true ;;
+    --locale=*) locale=${arg#*=} ;;
+  esac
+done
+
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/manglow.XXXXXX")
+trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
+
+if ! convert_page "$tmpdir/page.0.md" "$@"; then
+  fallback "$@"
+fi
+
+if "$markdown"; then
+  cat "$tmpdir/page.0.md"
+  exit 0
+fi
+
+if "$related"; then
+  extract_related "$tmpdir/page.0.md" |
+    awk -F '\t' '{ print $1 "(" $2 ")" }'
+  exit 0
+fi
+
+command -v glow >/dev/null 2>&1 || die "glow is required"
+
+if [ "$pager" = auto ]; then
+  if [ -t 1 ]; then
+    pager=true
+  else
+    pager=false
+  fi
+fi
+
+if [ "$browse" = auto ]; then
+  if [ -t 0 ] && [ -t 1 ] && command -v fzf >/dev/null 2>&1; then
+    browse=true
+  else
+    browse=false
+  fi
+fi
+
+if [ "$browse" = false ]; then
+  show_page "$tmpdir/page.0.md"
+  exit 0
+fi
+
+command -v fzf >/dev/null 2>&1 || die "fzf is required for browsing"
+command -v apropos >/dev/null 2>&1 || die "apropos is required for browsing"
+
+current=0
+
+while :; do
+  page="$tmpdir/page.${current}.md"
+  show_page "$page"
+
+  menu="$tmpdir/menu"
+  : >"$menu"
+
+  extract_related "$page" |
+    while IFS="$(printf '\t')" read -r name section; do
+      if page_exists "$section" "$name"; then
+        printf 'open\t%s(%s)\t%s\t%s\n' "$name" "$section" \
+          "$section" "$name"
+      fi
+    done >>"$menu"
+
+  if [ "$current" -gt 0 ]; then
+    printf 'back\t< Back\n' >>"$menu"
+  fi
+  printf 'search\t/ Search manuals\n' >>"$menu"
+  printf 'quit\tq Quit\n' >>"$menu"
+
+  choice=$(
+    fzf --delimiter="$(printf '\t')" --with-nth=2 \
+      --prompt='manglow> ' --height=60% --reverse \
+      --bind='q:abort,esc:abort' <"$menu"
+  ) || break
+
+  action=${choice%%"$(printf '\t')"*}
+
+  case $action in
+    open)
+      rest=${choice#*"$(printf '\t')"}
+      rest=${rest#*"$(printf '\t')"}
+      section=${rest%%"$(printf '\t')"*}
+      name=${rest#*"$(printf '\t')"}
+      next=$((current + 1))
+      if open_page "$section" "$name" "$tmpdir/page.${next}.md"; then
+        current=$next
+      else
+        printf 'manglow: no manual entry for %s(%s)\n' \
+          "$name" "$section" >&2
+      fi
+      ;;
+    back)
+      current=$((current - 1))
+      ;;
+    search)
+      result=$(search_pages) || continue
+      name=$(printf '%s\n' "$result" | sed -nE 's/^([^ ,]+).*/\1/p')
+      section=$(
+        printf '%s\n' "$result" |
+          sed -nE 's/^[^(]+\(([^)]+)\).*/\1/p' |
+          tr -d ' '
+      )
+      [ -n "$name" ] && [ -n "$section" ] || continue
+      next=$((current + 1))
+      if open_page "$section" "$name" "$tmpdir/page.${next}.md"; then
+        current=$next
+      else
+        printf 'manglow: no manual entry for %s(%s)\n' \
+          "$name" "$section" >&2
+      fi
+      ;;
+    quit)
+      break
+      ;;
+  esac
+done
