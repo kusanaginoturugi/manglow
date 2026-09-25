@@ -52,6 +52,11 @@ tables and the like tend to break.
 
 manglow options must come before man options.
 
+With `--style auto` (the default), manglow asks the terminal for its
+background color (OSC 11) and passes `light` or `dark` to glow. If the
+terminal does not answer, it falls back to `COLORFGBG`, then to glow's own
+detection.
+
 ```sh
 manglow --style dark --width 100 -L ja psql
 ```

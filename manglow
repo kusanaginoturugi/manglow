@@ -2,7 +2,7 @@
 
 set -eu
 
-version=0.2.0
+version=0.3.0
 style=${MANGLOW_STYLE:-auto}
 engine=${MANGLOW_ENGINE:-html}
 width=${MANGLOW_WIDTH:-0}
@@ -120,6 +120,37 @@ convert_page_man() {
       --wrap=none \
       --strip-comments \
       >"$output" 2>"$tmpdir/pandoc.err"
+}
+
+detect_style() {
+  reply=
+  if { exec 3<>/dev/tty; } 2>/dev/null; then
+    if saved=$(stty -g <&3 2>/dev/null); then
+      stty raw -echo min 0 time 2 <&3
+      printf '\033]11;?\033\\' >&3
+      reply=$(dd bs=1 count=64 <&3 2>/dev/null | tr -d '\033\007') || :
+      stty "$saved" <&3
+    fi
+    exec 3>&-
+  fi
+
+  rgb=$(printf '%s\n' "$reply" |
+    sed -nE 's#.*rgb:([[:xdigit:]]{2})[[:xdigit:]]*/([[:xdigit:]]{2})[[:xdigit:]]*/([[:xdigit:]]{2}).*#\1 \2 \3#p')
+  if [ -n "$rgb" ]; then
+    set -- $rgb
+    if [ $(((299 * 0x$1 + 587 * 0x$2 + 114 * 0x$3) / 1000)) -ge 128 ]; then
+      echo light
+    else
+      echo dark
+    fi
+    return 0
+  fi
+
+  case ${COLORFGBG:-} in
+    *\;[0-68]) echo dark ;;
+    *\;[0-9]*) echo light ;;
+    *) return 1 ;;
+  esac
 }
 
 extract_related() {
@@ -292,6 +323,10 @@ if [ "$pager" = auto ]; then
   else
     pager=false
   fi
+fi
+
+if [ "$style" = auto ] && [ -t 1 ]; then
+  style=$(detect_style) || style=auto
 fi
 
 if [ "$browse" = auto ]; then

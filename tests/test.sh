@@ -26,7 +26,7 @@ assert_contains() {
 }
 
 output=$("$manglow" --version)
-assert_contains "$output" 'manglow 0.2.0' 'version'
+assert_contains "$output" 'manglow 0.3.0' 'version'
 
 output=$("$manglow" --help)
 assert_contains "$output" 'manglow -L ja psql' 'help'
