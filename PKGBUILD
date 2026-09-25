@@ -9,7 +9,7 @@ url="https://github.com/kusanaginoturugi/manglow"
 license=('MIT')
 depends=('fzf' 'glow' 'man-db' 'pandoc-cli')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('84d5d241d9fd12a9b50f5421422c23763eaed9665420a05589208ee5fa99b7f0')
+sha256sums=('4943404fca6da1ecf9ad98f06befe8aef6c03ed67ebe38f537d60036b5fc3c31')
 
 check() {
   cd "$srcdir/$pkgname-$pkgver"
